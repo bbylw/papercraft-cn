@@ -714,20 +714,21 @@ export function createPaperStage(container: HTMLElement, options: PaperStageOpti
     }
     if (next === open) return;
     open = next;
+    const target = next ? 1 : 0;
     const maxOrder = pieces.length ? pieces[pieces.length - 1].info.order : 1;
     // nearest (smallest order) rises first; closing is the exact reverse
     for (const h of pieces) {
       const delay = next
         ? 0.06 + h.info.order * 0.09 + h.info.jitter
         : 0.05 + (maxOrder - h.info.order) * 0.06 + h.info.jitter;
-      h.set(next, Math.max(0, delay));
+      h.set(target, Math.max(0, delay));
     }
     const maxC = constructions.length ? constructions[constructions.length - 1].info.order : 1;
     for (const h of constructions) {
       const delay = next
         ? 0.18 + h.info.order * 0.085
         : 0.08 + (maxC - h.info.order) * 0.055;
-      h.set(next, Math.max(0, delay));
+      h.set(target, Math.max(0, delay));
     }
     options.onOpenChange?.(open);
   }
