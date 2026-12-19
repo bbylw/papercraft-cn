@@ -58,6 +58,10 @@ public/
   favicon.svg        自绘纸艺立方体图标
 ```
 
+## 部署
+
+推送到 `main` 会自动触发 `.github/workflows/deploy.yml`：安装依赖、类型检查并构建，再通过 GitHub Pages 官方 Actions 发布 `dist`。线上地址为 <https://papercraft.ndjp.net/>，自定义域名由 `public/CNAME` 声明。
+
 ## 说明
 
 - 这是一个非官方展示页，与 Papercraft 原作者无隶属关系；图库与动效素材来自上游仓库，版权归原作者所有。
