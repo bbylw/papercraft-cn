@@ -7,7 +7,7 @@ import '@fontsource/ma-shan-zheng/400.css';
 import './style.css';
 import { createPaperStage, type PaperStage } from './three/stage';
 import type { MoodName } from './three/types';
-import { PaperSound, FLAP_PRESETS } from './vendor/papercraft/paper-sound.js';
+import { PaperAudioEngine, type PaperPresetId } from './audio/paper-audio';
 
 /* ----------------------------------------------------------------------------------------------------------------
  * Small helpers & icons
@@ -1162,7 +1162,7 @@ function renderApp() {
             <h2>好纸，<br>连声音都是<span class="brush">哑的</span>。</h2>
           </div>
           <div class="section-head__lead">
-            <p>PaperSound 用 Web Audio 实时合成纸张的摩擦、回弹与轻碰，完全不依赖音频文件。选一种纸，再按下一个动作——记得先打开声音。</p>
+            <p>纸声引擎用 Web Audio 实时合成：运动包络扫出气流，纤维颗粒、回弹轻碰与落纸声层层叠上，完全不依赖音频文件。选一种纸，再按下一个动作——记得先打开声音。</p>
           </div>
         </header>
 
@@ -1198,9 +1198,9 @@ function renderApp() {
               <button class="pad-btn" type="button" data-sound-action="big"><b>翻开大卡</b><small>size 0.95 · 立起</small></button>
               <button class="pad-btn" type="button" data-sound-action="small"><b>翻起小片</b><small>size 0.32 · 立起</small></button>
               <button class="pad-btn" type="button" data-sound-action="close"><b>合上一张</b><small>size 0.72 · 落下</small></button>
-              <button class="pad-btn pad-btn--accent" type="button" data-sound-action="run"><b>连翻五页</b><small>5 连击 · 不同音高</small></button>
+              <button class="pad-btn pad-btn--accent" type="button" data-sound-action="run"><b>连翻五页</b><small>5 连击 · 同向翻页</small></button>
             </div>
-            <p class="console__foot">无需音频文件 · Web Audio 实时合成 · 3 套翻页预设 + 间距抖动，避免机械重复</p>
+            <p class="console__foot">无需音频文件 · 单一音频总线 + 桌面短混响 · 3 套纸材预设 · 同向五连翻与间距抖动</p>
           </div>
         </div>
       </div>
@@ -1409,8 +1409,10 @@ function initGlobal() {
 
 /* ---- sound state shared by nav, stage dock and soundboard ------------------------------------------------ */
 let soundOn = false;
+let boothPreset: PaperPresetId = 'warm';
 let stageApi: PaperStage | null = null;
-const sfxPool = new Map<string, any>();
+// One engine for the soundboard; the stage owns its own voice gate but joins the same AudioContext + room bus.
+const paperBoard = new PaperAudioEngine({ volume: 0.95, spacing: 0.065, spacingJitter: 0.018, maxVoices: 14, preset: 'warm' });
 
 function renderSoundUI() {
   $$<HTMLButtonElement>('[data-sound-toggle]').forEach((btn) => {
@@ -1428,19 +1430,8 @@ function setSound(on: boolean, ping = false) {
   renderSoundUI();
   if (stageApi) {
     stageApi.setSoundEnabled(on);
-    if (on && ping) window.setTimeout(() => stageApi?.playPaperSound('warm', 0.55, true), 40);
+    if (on && ping) window.setTimeout(() => stageApi?.playPaperSound(boothPreset, 0.55, true), 40);
   }
-}
-
-function getSfx(preset: string) {
-  let s = sfxPool.get(preset);
-  if (!s) {
-    s = new PaperSound({ volume: 0.95, spacing: 0.22, spacingJitter: 0.1, flap: (FLAP_PRESETS as any)[preset] || FLAP_PRESETS.warm });
-    s.setMuted(false);
-    sfxPool.set(preset, s);
-  }
-  try { s.unlock(); } catch { /* audio unavailable */ }
-  return s;
 }
 
 /* ---- hero 3D stage --------------------------------------------------------------------------------------- */
@@ -1732,7 +1723,7 @@ function initSoundboard() {
   const eq = $('#sound-eq')!;
   const bars = $$<HTMLElement>('i', eq);
   const names: Record<string, string> = { warm: '暖纸', crisp: '脆纸', soft: '软纸' };
-  let preset = 'warm';
+  let preset: PaperPresetId = 'warm';
   let raf = 0;
 
   const pulseEq = (dur = 700) => {
@@ -1761,10 +1752,10 @@ function initSoundboard() {
 
   const playAction = (action: string) => {
     if (!soundOn) setSound(true);
-    const sfx = getSfx(preset);
+    try { paperBoard.unlock(); } catch { /* audio unavailable */ }
     const label = names[preset] || '暖纸';
-    const fire = (opts: any, delay: number) => window.setTimeout(() => {
-      try { sfx.flap({ ...opts, seed: Math.floor(Math.random() * 65535) }); } catch { /* audio unavailable */ }
+    const fire = (opts: { size: number; up: boolean; pan?: number }, delay: number) => window.setTimeout(() => {
+      try { paperBoard.flap({ ...opts, preset, seed: Math.floor(Math.random() * 65535) }); } catch { /* audio unavailable */ }
     }, delay);
     if (action === 'big') {
       fire({ size: 0.95, up: true }, 0);
@@ -1779,22 +1770,33 @@ function initSoundboard() {
       nowEl.textContent = `${label} · 合上一张`;
       pulseEq(700);
     } else if (action === 'run') {
-      for (let i = 0; i < 5; i++) fire({ size: 0.42 + (i % 3) * 0.16, up: i % 2 === 0 }, i * 150);
+      // Five page turns in the same direction, scheduled against one audio-clock anchor (no timer jitter):
+      // staggered left → right so the riffle reads as one gesture.
+      const sizes = [0.7, 0.5, 0.8, 0.58, 0.88];
+      const pans = [-0.32, -0.16, 0, 0.16, 0.32];
+      const delays = [0, 0.125, 0.25, 0.375, 0.5];
+      try {
+        paperBoard.flapSequence(sizes.map((size, i) => ({
+          preset, size, up: true, pan: pans[i], delay: delays[i],
+          seed: Math.floor(Math.random() * 65535),
+        })));
+      } catch { /* audio unavailable */ }
       nowEl.textContent = `${label} · 连翻五页`;
-      pulseEq(1400);
+      pulseEq(1500);
     }
   };
 
   presets.forEach((btn) => btn.addEventListener('click', () => {
-    preset = btn.dataset.preset || 'warm';
+    preset = (btn.dataset.preset as PaperPresetId) || 'warm';
+    boothPreset = preset;
     presets.forEach((p) => {
       const on = p === btn;
       p.classList.toggle('is-active', on);
       p.setAttribute('aria-checked', String(on));
     });
     if (!soundOn) setSound(true);
-    const sfx = getSfx(preset);
-    try { sfx.flap({ size: 0.62, up: true, seed: Math.floor(Math.random() * 65535) }); } catch { /* noop */ }
+    try { paperBoard.unlock(); } catch { /* audio unavailable */ }
+    try { paperBoard.flap({ preset, size: 0.62, up: true, seed: Math.floor(Math.random() * 65535) }); } catch { /* noop */ }
     nowEl.textContent = `${names[preset]} · 试听`;
     pulseEq(820);
   }));

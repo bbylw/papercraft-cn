@@ -12,7 +12,8 @@ import {
   PAPER_LIGHT,
   windSway,
 } from '../vendor/papercraft/paperkit-3d.js';
-import { PaperSound, createFlapCollector } from '../vendor/papercraft/paper-sound.js';
+import { createFlapCollector } from '../vendor/papercraft/paper-sound.js';
+import { PaperAudioEngine } from '../audio/paper-audio';
 import { createLife } from '../vendor/papercraft/paper-life.js';
 import { buildWorld } from './world';
 import type { MoodName, PopupOptions, NodePopupOptions, WorldContext } from './types';
@@ -494,7 +495,8 @@ export function createPaperStage(container: HTMLElement, options: PaperStageOpti
   }
 
   // ---- audio -------------------------------------------------------------------------------------------------
-  const sfx = new PaperSound({ volume: 0.82, spacing: 0.42, spacingJitter: 0.18 });
+  // The stage keeps its own sparse spacing gate, but shares the single AudioContext + room bus with the soundboard.
+  const sfx = new PaperAudioEngine({ volume: 0.82, spacing: 0.38, spacingJitter: 0.14, maxVoices: 8, falloff: 19, preset: 'warm' });
   let muted = false;
   sfx.setMuted(false);
   const collector = createFlapCollector(sfx, { falloff: 19, groupWindow: 0.45 });
@@ -944,9 +946,9 @@ export function createPaperStage(container: HTMLElement, options: PaperStageOpti
       sfx.setMuted(muted);
       if (on) unlockAudio();
     },
-    playPaperSound: (_preset = 'warm', size = 0.55, up = true) => {
+    playPaperSound: (preset = 'warm', size = 0.55, up = true) => {
       unlockAudio();
-      sfx.flap({ size, up, seed: Math.floor(performance.now()) & 0xffff, distance: 0 });
+      sfx.flap({ preset, size, up, seed: Math.floor(performance.now()) & 0xffff, distance: 0 });
     },
     resetView: () => {
       drag.targetYaw = 0;
@@ -970,6 +972,7 @@ export function createPaperStage(container: HTMLElement, options: PaperStageOpti
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('pointercancel', onPointerUp);
       canvas.removeEventListener('dblclick', onDoubleClick);
+      sfx.dispose();
       renderer.dispose();
       canvas.remove();
     },
