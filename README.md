@@ -6,7 +6,7 @@
 
 ## 运行
 
-环境：Node 22+、pnpm 12+。
+环境：Node 26.15.1（见 `.node-version`）、pnpm 12.30.1。
 
 ```bash
 pnpm install
@@ -17,7 +17,7 @@ pnpm preview    # 预览构建产物（vp preview）
 
 ## 技术栈
 
-- **Vite+ 1.11.1 + pnpm 12.30.1**（`vp dev / vp build / vp preview`，Rolldown 内核、TypeScript 7）
+- **Vite+ 1.11.1 + pnpm 12.30.1 + Node 26.15.1**（`vp dev / vp build / vp preview`，Rolldown 内核、TypeScript 7.1）
 - **three.js r187**：首页 3D 舞台由 Papercraft 运行库 `paperkit-3d` 与自写场景 `src/three/world.ts` 在本页实时搭建，不使用视频或贴图替代
 - **Papercraft v0.8.0 运行库**（`src/vendor/papercraft/`）：`paperkit-2d`、`paperkit-3d`、`paper-motion`、`paper-sound`、`paper-life`
 - **@fontsource** 自托管字体：思源宋体 / 思源黑体 / 马善政毛笔楷书
